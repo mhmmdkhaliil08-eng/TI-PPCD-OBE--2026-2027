@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Kehadiran Berbasis Wajah (HOG + SVM)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased">
+
+    <!-- Navbar -->
+    <header class="border-b border-slate-800/80 bg-slate-900/70 backdrop-blur-md sticky top-0 z-30">
+        <div
+            class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div
+                    class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24"
+                        stroke="currentColor" stroke-width="1.8">
+                        <path stroke-linecap="round" stroke-linejoin="round"
+                            d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">Sistem Kehadiran Berbasis Wajah
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-400">Proyek Pengolahan Citra Digital &bull; Inner-Face HOG +
+                        RBF SVM</p>
+                </div>
+            </div>
+
+            <button id="btn-open-modal" type="button"
+                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition shadow-lg shadow-indigo-600/20 cursor-pointer">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24"
+                    stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                </svg>
+                Kelola Dataset &amp; Training
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- Kolom Kiri: Live Camera Feed -->
+            <section class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                <div class="px-5 py-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <h2 class="text-base font-semibold text-white">Live Camera Absensi</h2>
+                        <span id="camera-badge"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">
+                            <span id="camera-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                            <span id="camera-status-text">Standby</span>
+                        </span>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button id="btn-start-cam" type="button"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-medium transition cursor-pointer disabled:opacity-50">
+                            Start Kamera
+                        </button>
+                        <button id="btn-stop-cam" type="button" disabled
+                            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white text-xs sm:text-sm font-medium transition cursor-pointer disabled:opacity-40">
+                            Stop Kamera
+                        </button>
+                    </div>
+                </div>
+                <!-- Pengenalan Wajah via Upload Foto -->
+                <div class="mt-4 bg-slate-950/60 border border-slate-800/80 rounded-xl p-4 space-y-3">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-300">Pengenalan &amp;
+                            Absensi via Upload Foto</p>
+                        <p class="text-xs text-slate-500 mt-0.5">Unggah foto wajah untuk dikenali dan dicatat ke absensi
+                            tanpa kamera.</p>
+                    </div>
+                    <form id="recognize-photo-form" class="flex flex-col sm:flex-row gap-2.5">
+                        <input id="input-recognize-file" type="file" accept="image/*" required
+                            class="flex-1 text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer bg-slate-900 border border-slate-700 rounded-lg p-1">
+                        <button id="btn-recognize-photo" type="submit"
+                            class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition cursor-pointer disabled:opacity-50 whitespace-nowrap">
+                            Kenali Wajah
+                        </button>
+                    </form>
+                    <div id="recognize-feedback" class="hidden text-xs px-3 py-2 rounded-lg"></div>
+                    <div id="recognize-preview-wrap"
+                        class="hidden rounded-lg overflow-hidden border border-slate-800 bg-slate-950">
+                        <img id="recognize-result-img" src="" alt="Hasil Pengenalan Wajah"
+                            class="w-full max-h-80 object-contain mx-auto">
+                    </div>
+                </div>
+
+                <div class="p-4">
+                    <div
+                        class="relative w-full aspect-video bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center">
+                        <img id="video-stream" src="" alt="Live Webcam Stream"
+                            class="w-full h-full object-contain hidden">
+                        <div id="video-placeholder" class="text-center px-6 py-10">
+                            <p class="text-sm font-medium text-slate-300">Kamera dalam mode Standby</p>
+                            <p class="text-xs text-slate-500 mt-1">Klik <span class="text-emerald-400 font-medium">Start
+                                    Kamera</span> untuk mulai deteksi wajah &amp; absensi otomatis.</p>
+                        </div>
+                    </div>
+
+                    <div id="camera-error"
+                        class="hidden mt-3 px-3.5 py-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
+                    </div>
+
+                    <div class="mt-4 bg-slate-950/60 border border-slate-800/80 rounded-xl p-3.5">
+                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Pipeline
+                            Pengolahan Citra Digital</p>
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <span
+                                class="px-2.5 py-1 rounded-md bg-slate-800 text-slate-200 border border-slate-700">Haar
+                                Cascade</span>
+                            <span class="text-slate-600">&rarr;</span>
+                            <span
+                                class="px-2.5 py-1 rounded-md bg-slate-800 text-slate-200 border border-slate-700">Inner-Face
+                                Crop</span>
+                            <span class="text-slate-600">&rarr;</span>
+                            <span
+                                class="px-2.5 py-1 rounded-md bg-slate-800 text-slate-200 border border-slate-700">CLAHE
+                                + 128&times;128</span>
+                            <span class="text-slate-600">&rarr;</span>
+                            <span
+                                class="px-2.5 py-1 rounded-md bg-slate-800 text-slate-200 border border-slate-700">HOG</span>
+                            <span class="text-slate-600">&rarr;</span>
+                            <span
+                                class="px-2.5 py-1 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">RBF
+                                SVM (5-Frame Voting)</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Kolom Kanan: Tabel Kehadiran -->
+            <section class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-semibold text-white">Kehadiran Real-Time</h2>
+                        <p class="text-xs text-slate-400 mt-0.5">Auto-refresh tiap 3 detik</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button id="btn-reset-absen" type="button"
+                            class="px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-medium transition cursor-pointer">
+                            Reset Log
+                        </button>
+                        <a href="/api/download-csv"
+                            class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
+                            Download CSV
+                        </a>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 p-4 border-b border-slate-800/80 bg-slate-900/50">
+                    <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5">
+                        <p class="text-xs text-slate-400">Hadir Hari Ini</p>
+                        <p id="today-count" class="text-2xl font-bold text-emerald-400 mt-1">0</p>
+                    </div>
+                    <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5">
+                        <p class="text-xs text-slate-400">Total Riwayat</p>
+                        <p id="total-count" class="text-2xl font-bold text-indigo-400 mt-1">0</p>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto max-h-[430px] overflow-y-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-slate-950/80 sticky top-0 z-10 border-b border-slate-800">
+                            <tr class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                <th class="py-3 px-4">Nama</th>
+                                <th class="py-3 px-4">Tanggal</th>
+                                <th class="py-3 px-4">Jam</th>
+                            </tr>
+                        </thead>
+                        <tbody id="absensi-tbody" class="divide-y divide-slate-800/70 text-sm">
+                            <tr>
+                                <td colspan="3" class="py-8 text-center text-slate-500 text-xs">Memuat data kehadiran...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Modal Kelola Dataset & Training -->
+    <div id="dataset-modal"
+        class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-semibold text-white">Kelola Dataset &amp; Training Model</h3>
+                    <p class="text-xs text-slate-400 mt-0.5">Tambah dataset lewat Kamera (live preview) atau Upload
+                        Foto.</p>
+                </div>
+                <button id="btn-close-modal" type="button"
+                    class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition cursor-pointer">
+                    &#10005;
+                </button>
+            </div>
+
+            <div class="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+                <!-- Input Nama Bersama -->
+                <div>
+                    <label for="input-nama" class="block text-xs font-semibold text-slate-300 mb-1.5">Nama
+                        Identitas</label>
+                    <input id="input-nama" type="text" placeholder="Masukkan nama (contoh: Budi)"
+                        class="w-full px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500">
+                </div>
+
+                <!-- Tab Pilihan Metode Input Dataset -->
+                <div class="bg-slate-950/60 border border-slate-800 rounded-xl overflow-hidden">
+                    <div class="grid grid-cols-2 border-b border-slate-800 text-xs font-semibold">
+                        <button id="tab-btn-kamera" type="button"
+                            class="py-2.5 bg-indigo-600/20 text-indigo-300 border-b-2 border-indigo-500 cursor-pointer">
+                            Ambil via Kamera
+                        </button>
+                        <button id="tab-btn-upload" type="button"
+                            class="py-2.5 text-slate-400 hover:text-slate-200 cursor-pointer">
+                            Upload Foto
+                        </button>
+                    </div>
+
+                    <!-- Panel Kamera Live Preview -->
+                    <div id="panel-kamera" class="p-4 space-y-3">
+                        <div
+                            class="relative w-full aspect-video bg-slate-950 rounded-lg overflow-hidden border border-slate-800 flex items-center justify-center">
+                            <img id="capture-stream" src="" alt="Preview Kamera Dataset"
+                                class="w-full h-full object-contain hidden">
+                            <div id="capture-placeholder" class="text-center px-4">
+                                <p class="text-xs text-slate-400">Klik <span class="text-emerald-400 font-medium">Buka
+                                        Kamera Preview</span> untuk melihat wajah sebelum mengambil foto.</p>
+                            </div>
+                        </div>
+
+                        <!-- Progress Bar Auto-Capture -->
+                        <div id="capture-progress-wrap" class="hidden space-y-1">
+                            <div class="flex justify-between text-xs text-slate-300">
+                                <span>Proses Auto-Capture (ubah ekspresi/sudut perlahan)</span>
+                                <span id="capture-progress-text">0 / 25</span>
+                            </div>
+                            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                                <div id="capture-progress-bar" class="h-full bg-emerald-500 transition-all duration-200"
+                                    style="width: 0%"></div>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap gap-2">
+                            <button id="btn-open-preview" type="button"
+                                class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-medium cursor-pointer">
+                                Buka Kamera Preview
+                            </button>
+                            <button id="btn-snap-one" type="button" disabled
+                                class="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium cursor-pointer disabled:opacity-40">
+                                Ambil 1 Foto
+                            </button>
+                            <button id="btn-auto-start" type="button" disabled
+                                class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium cursor-pointer disabled:opacity-40">
+                                Mulai Auto-Capture (25 Foto)
+                            </button>
+                            <button id="btn-auto-stop" type="button"
+                                class="hidden px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium cursor-pointer">
+                                Stop
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Panel Upload Foto -->
+                    <div id="panel-upload" class="hidden p-4 space-y-3">
+                        <p class="text-xs text-slate-400">Pilih 1 atau beberapa foto wajah (JPG/PNG). Sistem otomatis
+                            mendeteksi dan memotong wajah untuk dimasukkan ke dataset.</p>
+                        <form id="upload-form" class="space-y-3">
+                            <input id="input-files" type="file" name="files" accept="image/*" multiple required
+                                class="block w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer bg-slate-900 border border-slate-700 rounded-lg p-1.5">
+                            <button id="btn-upload-submit" type="submit"
+                                class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition cursor-pointer disabled:opacity-50">
+                                Upload &amp; Proses Wajah
+                            </button>
+                        </form>
+                    </div>
+
+                    <div id="capture-feedback" class="hidden mx-4 mb-4 text-xs px-3 py-2 rounded-lg"></div>
+                </div>
+
+                <!-- Daftar Dataset Tersimpan -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="text-sm font-semibold text-white">Dataset Tersimpan</h4>
+                        <span id="dataset-summary" class="text-xs text-slate-400">Memuat...</span>
+                    </div>
+                    <div id="dataset-list" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2"></div>
+                </div>
+
+                <!-- Latih Ulang Model -->
+                <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div>
+                            <h4 class="text-sm font-semibold text-white">Latih Ulang Model HOG + SVM</h4>
+                            <p class="text-xs text-slate-400 mt-0.5">Wajib diklik setelah menambah atau menghapus
+                                dataset.</p>
+                        </div>
+                        <button id="btn-retrain" type="button"
+                            class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition cursor-pointer disabled:opacity-50 whitespace-nowrap">
+                            Latih Ulang Model
+                        </button>
+                    </div>
+                    <div id="retrain-feedback" class="hidden mt-3 text-xs px-3 py-2 rounded-lg"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const videoStream = document.getElementById("video-stream");
+        const videoPlaceholder = document.getElementById("video-placeholder");
+        const cameraBadge = document.getElementById("camera-badge");
+        const cameraDot = document.getElementById("camera-dot");
+        const cameraStatusText = document.getElementById("camera-status-text");
+        const cameraError = document.getElementById("camera-error");
+        const btnStartCam = document.getElementById("btn-start-cam");
+        const btnStopCam = document.getElementById("btn-stop-cam");
+
+        const tbody = document.getElementById("absensi-tbody");
+        const todayCountEl = document.getElementById("today-count");
+        const totalCountEl = document.getElementById("total-count");
+        const btnResetAbsen = document.getElementById("btn-reset-absen");
+
+        const modal = document.getElementById("dataset-modal");
+        const btnOpenModal = document.getElementById("btn-open-modal");
+        const btnCloseModal = document.getElementById("btn-close-modal");
+        const inputNama = document.getElementById("input-nama");
+        const captureFeedback = document.getElementById("capture-feedback");
+        const datasetList = document.getElementById("dataset-list");
+        const datasetSummary = document.getElementById("dataset-summary");
+        const btnRetrain = document.getElementById("btn-retrain");
+        const retrainFeedback = document.getElementById("retrain-feedback");
+
+        // Tabs & Capture Elements
+        const tabBtnKamera = document.getElementById("tab-btn-kamera");
+        const tabBtnUpload = document.getElementById("tab-btn-upload");
+        const panelKamera = document.getElementById("panel-kamera");
+        const panelUpload = document.getElementById("panel-upload");
+
+        const captureStream = document.getElementById("capture-stream");
+        const capturePlaceholder = document.getElementById("capture-placeholder");
+        const btnOpenPreview = document.getElementById("btn-open-preview");
+        const btnSnapOne = document.getElementById("btn-snap-one");
+        const btnAutoStart = document.getElementById("btn-auto-start");
+        const btnAutoStop = document.getElementById("btn-auto-stop");
+        const progressWrap = document.getElementById("capture-progress-wrap");
+        const progressText = document.getElementById("capture-progress-text");
+        const progressBar = document.getElementById("capture-progress-bar");
+
+        const uploadForm = document.getElementById("upload-form");
+        const inputFiles = document.getElementById("input-files");
+        const btnUploadSubmit = document.getElementById("btn-upload-submit");
+
+        let previewOpen = false;
+        let autoPollTimer = null;
+
+        function escapeHtml(text) {
+            const div = document.createElement("div");
+            div.textContent = String(text ?? "");
+            return div.innerHTML;
+        }
+
+        function showFeedback(el, message, isError = false) {
+            el.textContent = message;
+            el.className = isError
+                ? "mx-4 mb-4 text-xs px-3 py-2 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300"
+                : "mx-4 mb-4 text-xs px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300";
+            el.classList.remove("hidden");
+        }
+
+        function setCameraUI(active) {
+            if (active) {
+                cameraBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+                cameraDot.className = "w-2 h-2 rounded-full bg-emerald-400";
+                cameraStatusText.textContent = "Aktif";
+                btnStartCam.disabled = true;
+                btnStopCam.disabled = false;
+                videoPlaceholder.classList.add("hidden");
+                videoStream.classList.remove("hidden");
+                videoStream.src = `/video_feed?t=${Date.now()}`;
+                cameraError.classList.add("hidden");
+            } else {
+                cameraBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700";
+                cameraDot.className = "w-2 h-2 rounded-full bg-slate-400";
+                cameraStatusText.textContent = "Standby";
+                btnStartCam.disabled = false;
+                btnStopCam.disabled = true;
+                videoStream.src = "";
+                videoStream.classList.add("hidden");
+                videoPlaceholder.classList.remove("hidden");
+            }
+        }
+
+        btnStartCam.addEventListener("click", async () => {
+            btnStartCam.disabled = true;
+            cameraError.classList.add("hidden");
+            try {
+                const res = await fetch("/api/camera/start", { method: "POST" });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || "Gagal mengaktifkan kamera.");
+                setCameraUI(true);
+            } catch (err) {
+                cameraError.textContent = err.message;
+                cameraError.classList.remove("hidden");
+                setCameraUI(false);
+            }
+        });
+
+        btnStopCam.addEventListener("click", async () => {
+            try { await fetch("/api/camera/stop", { method: "POST" }); }
+            finally { setCameraUI(false); }
+        });
+
+        // --- Tabs Modal ---
+        function switchTab(tab) {
+            captureFeedback.classList.add("hidden");
+            if (tab === "kamera") {
+                tabBtnKamera.className = "py-2.5 bg-indigo-600/20 text-indigo-300 border-b-2 border-indigo-500 cursor-pointer";
+                tabBtnUpload.className = "py-2.5 text-slate-400 hover:text-slate-200 cursor-pointer";
+                panelKamera.classList.remove("hidden");
+                panelUpload.classList.add("hidden");
+            } else {
+                tabBtnUpload.className = "py-2.5 bg-indigo-600/20 text-indigo-300 border-b-2 border-indigo-500 cursor-pointer";
+                tabBtnKamera.className = "py-2.5 text-slate-400 hover:text-slate-200 cursor-pointer";
+                panelUpload.classList.remove("hidden");
+                panelKamera.classList.add("hidden");
+                stopCapturePreview();
+            }
+        }
+        tabBtnKamera.addEventListener("click", () => switchTab("kamera"));
+        tabBtnUpload.addEventListener("click", () => switchTab("upload"));
+
+        // --- Kamera Preview Dataset ---
+        async function openCapturePreview() {
+            setCameraUI(false);
+            const res = await fetch("/api/capture/start-preview", { method: "POST" });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Gagal membuka kamera preview.");
+            previewOpen = true;
+            capturePlaceholder.classList.add("hidden");
+            captureStream.classList.remove("hidden");
+            captureStream.src = `/capture_feed?t=${Date.now()}`;
+            btnOpenPreview.textContent = "Tutup Kamera Preview";
+            btnSnapOne.disabled = false;
+            btnAutoStart.disabled = false;
+        }
+
+        async function stopCapturePreview() {
+            if (autoPollTimer) { clearInterval(autoPollTimer); autoPollTimer = null; }
+            if (previewOpen) {
+                await fetch("/api/capture/stop-preview", { method: "POST" });
+            }
+            previewOpen = false;
+            captureStream.src = "";
+            captureStream.classList.add("hidden");
+            capturePlaceholder.classList.remove("hidden");
+            btnOpenPreview.textContent = "Buka Kamera Preview";
+            btnSnapOne.disabled = true;
+            btnAutoStart.disabled = true;
+            btnAutoStop.classList.add("hidden");
+            progressWrap.classList.add("hidden");
+        }
+
+        btnOpenPreview.addEventListener("click", async () => {
+            try {
+                if (previewOpen) await stopCapturePreview();
+                else await openCapturePreview();
+            } catch (err) {
+                showFeedback(captureFeedback, err.message, true);
+            }
+        });
+
+        btnSnapOne.addEventListener("click", async () => {
+            const nama = inputNama.value.trim();
+            if (!nama) return showFeedback(captureFeedback, "Isi nama identitas terlebih dahulu.", true);
+            btnSnapOne.disabled = true;
+            try {
+                const fd = new FormData();
+                fd.append("nama", nama);
+                const res = await fetch("/api/capture/manual", { method: "POST", body: fd });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || "Gagal mengambil foto.");
+                showFeedback(captureFeedback, data.message, false);
+                fetchDataset();
+            } catch (err) {
+                showFeedback(captureFeedback, err.message, true);
+            } finally {
+                if (previewOpen) btnSnapOne.disabled = false;
+            }
+        });
+
+        btnAutoStart.addEventListener("click", async () => {
+            const nama = inputNama.value.trim();
+            if (!nama) return showFeedback(captureFeedback, "Isi nama identitas terlebih dahulu.", true);
+
+            const fd = new FormData();
+            fd.append("nama", nama);
+            fd.append("target", "25");
+            const res = await fetch("/api/capture/auto-start", { method: "POST", body: fd });
+            const data = await res.json();
+            if (!res.ok) return showFeedback(captureFeedback, data.detail || "Gagal memulai auto-capture.", true);
+
+            btnAutoStart.disabled = true;
+            btnSnapOne.disabled = true;
+            btnAutoStop.classList.remove("hidden");
+            progressWrap.classList.remove("hidden");
+            captureFeedback.classList.add("hidden");
+
+            autoPollTimer = setInterval(async () => {
+                const stRes = await fetch("/api/capture/status");
+                const st = await stRes.json();
+                const pct = Math.min(100, Math.round((st.captured / st.target) * 100));
+                progressText.textContent = `${st.captured} / ${st.target}`;
+                progressBar.style.width = `${pct}%`;
+
+                if (!st.auto_active) {
+                    clearInterval(autoPollTimer);
+                    autoPollTimer = null;
+                    btnAutoStop.classList.add("hidden");
+                    if (previewOpen) {
+                        btnAutoStart.disabled = false;
+                        btnSnapOne.disabled = false;
+                    }
+                    showFeedback(captureFeedback, `Auto-capture selesai! ${st.captured} foto tersimpan untuk "${st.nama}".`, false);
+                    fetchDataset();
+                }
+            }, 300);
+        });
+
+        btnAutoStop.addEventListener("click", async () => {
+            await fetch("/api/capture/auto-stop", { method: "POST" });
+        });
+
+        // --- Upload Foto Dataset ---
+        uploadForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const nama = inputNama.value.trim();
+            if (!nama) return showFeedback(captureFeedback, "Isi nama identitas terlebih dahulu.", true);
+            if (!inputFiles.files.length) return showFeedback(captureFeedback, "Pilih minimal 1 file foto.", true);
+
+            btnUploadSubmit.disabled = true;
+            btnUploadSubmit.textContent = "Memproses foto...";
+            captureFeedback.classList.add("hidden");
+
+            try {
+                const fd = new FormData();
+                fd.append("nama", nama);
+                for (const file of inputFiles.files) {
+                    fd.append("files", file);
+                }
+                const res = await fetch("/api/upload-dataset", { method: "POST", body: fd });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || "Gagal memproses foto.");
+                showFeedback(captureFeedback, data.message, false);
+                inputFiles.value = "";
+                fetchDataset();
+            } catch (err) {
+                showFeedback(captureFeedback, err.message, true);
+            } finally {
+                btnUploadSubmit.disabled = false;
+                btnUploadSubmit.textContent = "Upload & Proses Wajah";
+            }
+        });
+
+        // --- Absensi & Dataset List ---
+        async function fetchAbsensi() {
+            try {
+                const res = await fetch("/api/absensi");
+                if (!res.ok) return;
+                const data = await res.json();
+                todayCountEl.textContent = data.today_count ?? 0;
+                totalCountEl.textContent = data.total_count ?? 0;
+
+                if (!data.records || data.records.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="3" class="py-8 text-center text-slate-500 text-xs">Belum ada catatan kehadiran.</td></tr>`;
+                    return;
+                }
+                tbody.innerHTML = data.records.map(row => `
+                    <tr class="hover:bg-slate-800/40 transition">
+                        <td class="py-3 px-4 font-medium text-white">${escapeHtml(row.Nama)}</td>
+                        <td class="py-3 px-4 text-slate-300 font-mono text-xs">${escapeHtml(row.Tanggal)}</td>
+                        <td class="py-3 px-4 text-emerald-400 font-mono text-xs">${escapeHtml(row.Jam)}</td>
+                    </tr>
+                `).join("");
+            } catch (err) { console.error(err); }
+
+        }
+
+        btnResetAbsen.addEventListener("click", async () => {
+            if (!confirm("Kosongkan seluruh riwayat absensi?")) return;
+            await fetch("/api/absensi", { method: "DELETE" });
+            fetchAbsensi();
+        });
+        const recognizeForm = document.getElementById("recognize-photo-form");
+        const inputRecognizeFile = document.getElementById("input-recognize-file");
+        const btnRecognizePhoto = document.getElementById("btn-recognize-photo");
+        const recognizeFeedback = document.getElementById("recognize-feedback");
+        const recognizePreviewWrap = document.getElementById("recognize-preview-wrap");
+        const recognizeResultImg = document.getElementById("recognize-result-img");
+
+        recognizeForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            if (!inputRecognizeFile.files.length) return;
+
+            btnRecognizePhoto.disabled = true;
+            btnRecognizePhoto.textContent = "Mendeteksi...";
+            recognizeFeedback.classList.add("hidden");
+            recognizePreviewWrap.classList.add("hidden");
+
+            try {
+                const fd = new FormData();
+                fd.append("file", inputRecognizeFile.files[0]);
+                const res = await fetch("/api/recognize-photo", { method: "POST", body: fd });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || "Gagal mengenali wajah.");
+
+                recognizeResultImg.src = data.image;
+                recognizePreviewWrap.classList.remove("hidden");
+
+                const ringkasan = data.results
+                    .map(r => `${r.nama} (${r.confidence}% - ${r.status})`)
+                    .join(", ");
+                recognizeFeedback.textContent = `Terdeteksi: ${ringkasan}`;
+                recognizeFeedback.className = "text-xs px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300";
+                recognizeFeedback.classList.remove("hidden");
+
+                fetchAbsensi();
+            } catch (err) {
+                recognizeFeedback.textContent = err.message;
+                recognizeFeedback.className = "text-xs px-3 py-2 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300";
+                recognizeFeedback.classList.remove("hidden");
+            } finally {
+                btnRecognizePhoto.disabled = false;
+                btnRecognizePhoto.textContent = "Kenali Wajah";
+            }
+        });
+
+        async function fetchDataset() {
+            try {
+                const res = await fetch("/api/dataset");
+                const data = await res.json();
+                datasetSummary.textContent = `${data.total_people} orang terdaftar`;
+                if (!data.people || data.people.length === 0) {
+                    datasetList.innerHTML = `<p class="col-span-full text-xs text-slate-500">Belum ada dataset wajah.</p>`;
+                    return;
+                }
+                datasetList.innerHTML = data.people.map(p => `
+                    <div class="px-3 py-2.5 rounded-lg bg-slate-950/70 border border-slate-800 flex flex-col gap-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-semibold text-slate-200 truncate">${escapeHtml(p.nama)}</span>
+                            <span class="text-[11px] text-slate-400">${p.jumlah_foto} foto</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="tambahFoto('${escapeHtml(p.nama)}')"
+                                class="flex-1 text-[11px] px-2 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/30 cursor-pointer">
+                                + Foto
+                            </button>
+                            <button type="button" onclick="hapusDataset('${escapeHtml(p.nama)}')"
+                                class="flex-1 text-[11px] px-2 py-1 rounded bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 border border-rose-500/30 cursor-pointer">
+                                Hapus
+                            </button>
+                        </div>
+                    </div>
+                `).join("");
+            } catch (err) {
+                datasetSummary.textContent = "Gagal memuat";
+            }
+        }
+
+        function tambahFoto(nama) {
+            inputNama.value = nama;
+            inputNama.focus();
+            showFeedback(captureFeedback, `Mode tambah foto untuk "${nama}". Gunakan Kamera Preview atau tab Upload Foto.`, false);
+        }
+
+        async function hapusDataset(nama) {
+            if (!confirm(`Yakin ingin menghapus seluruh dataset wajah "${nama}"?`)) return;
+            try {
+                const res = await fetch(`/api/dataset/${encodeURIComponent(nama)}`, { method: "DELETE" });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || "Gagal menghapus dataset.");
+                showFeedback(captureFeedback, data.message, false);
+                fetchDataset();
+            } catch (err) {
+                showFeedback(captureFeedback, err.message, true);
+            }
+        }
+
+        btnRetrain.addEventListener("click", async () => {
+            btnRetrain.disabled = true;
+            btnRetrain.textContent = "Melatih model...";
+            retrainFeedback.classList.add("hidden");
+            try {
+                const res = await fetch("/api/retrain", { method: "POST" });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || "Gagal melatih ulang model.");
+                retrainFeedback.textContent = `${data.message} (Total sampel: ${data.total_samples}, Kelas: ${data.classes.join(", ")})`;
+                retrainFeedback.className = "mt-3 text-xs px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300";
+                retrainFeedback.classList.remove("hidden");
+            } catch (err) {
+                retrainFeedback.textContent = err.message;
+                retrainFeedback.className = "mt-3 text-xs px-3 py-2 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300";
+                retrainFeedback.classList.remove("hidden");
+            } finally {
+                btnRetrain.disabled = false;
+                btnRetrain.textContent = "Latih Ulang Model";
+            }
+        });
+
+        async function closeModal() {
+            await stopCapturePreview();
+            modal.classList.add("hidden");
+            modal.classList.remove("flex");
+        }
+
+        btnOpenModal.addEventListener("click", () => {
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+            fetchDataset();
+        });
+        btnCloseModal.addEventListener("click", closeModal);
+        modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+
+        fetchAbsensi();
+        setInterval(fetchAbsensi, 3000);
+    </script>
+</body>
+
+</html>
